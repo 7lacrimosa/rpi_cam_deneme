@@ -28,8 +28,8 @@
   - Benzerlik `T_ayni` ile `0.95` arasındaysa yeni görünüm eklenir
   - Nesne başına en fazla `20` görünüm tutulur
 - **Claude:**
-  - Model `claude-opus-5-5`, `output_config.effort = "low"`
-  - `betas=["server-side-fallback-2026-07-01"]`, `fallbacks="default"`
+  - Model `claude-haiku-5-5`, `output_config.effort = "low"`
+  - Fallback yalnızca model `claude-opus-` ya da `claude-sonnet-` ile başlıyorsa gönderilir: `betas=["server-side-fallback-2026-07-01"]`, `fallbacks="default"`
   - Çıktı alanları: `is_object`, `ad`, `tur`, `aciklama`, `guven ∈ {dusuk, orta, yuksek}`
 - **Sorma kuyruğu:** En fazla `5` iş (dolarsa en eski atılır), istekler arası en az `2` saniye, günde en fazla `200` soru (sayaç diskte tutulur).
 - **Kimlik bilgisi:** Yalnızca `ANTHROPIC_API_KEY` ortam değişkeninden ya da `ant auth login` ile alınır. Koda ve repoya asla yazılmaz.
@@ -67,15 +67,15 @@ def test_defaults_match_spec():
     assert (c.proposal.min_area_frac, c.proposal.max_area_frac, c.proposal.work_width) == (0.005, 0.40, 320)
     assert (c.memory.t_same, c.memory.t_type, c.memory.add_view_below, c.memory.max_views) == (0.85, 0.70, 0.95, 20)
     assert c.memory.db_path == Path("data/memory/memory.sqlite")
-    assert (c.oracle.model, c.oracle.effort) == ("claude-opus-5-5", "low")
+    assert (c.oracle.model, c.oracle.effort) == ("claude-haiku-5-5", "low")
     assert (c.oracle.max_queue, c.oracle.min_interval_s, c.oracle.daily_limit) == (5, 2.0, 200)
     assert (c.oracle.crop_pad_frac, c.oracle.max_side_px) == (0.15, 512)
     assert c.camera.main_size == (640, 480)
 
 def test_toml_overrides_one_field(tmp_path):
-    p = tmp_path / "c.toml"; p.write_text('[oracle]\nmodel = "claude-haiku-5-5"\n')
+    p = tmp_path / "c.toml"; p.write_text('[oracle]\nmodel = "claude-opus-5-5"\n')
     c = load_config(p)
-    assert c.oracle.model == "claude-haiku-5-5" and c.oracle.daily_limit == 200
+    assert c.oracle.model == "claude-opus-5-5" and c.oracle.daily_limit == 200
 ```
 
 - [ ] **Adım 3:** `pytest tests/test_config.py -v` çalıştır. Beklenen: FAIL (import hatası).
@@ -273,7 +273,7 @@ def test_embed_is_unit_and_stable():
   - `parse_answer(text: str) -> Answer`: Geçersiz girdide `OracleError` fırlatır.
   - `encode_jpeg(crop_bgr, max_side_px) -> bytes`
   - `ClaudeIdentifier(cfg: OracleConfig, client=None)`: `client` verilmezse `anthropic.Anthropic()` oluşturulur (fonksiyon içinde import edilir).
-    - `.identify(jpeg: bytes) -> Answer`: `client.beta.messages.create(model=cfg.model, max_tokens=1024, betas=["server-side-fallback-2026-07-01"], fallbacks="default", output_config={"effort": cfg.effort, "format": {"type": "json_schema", "schema": ANSWER_SCHEMA}}, messages=[görüntü bloğu (base64, image/jpeg) + Türkçe talimat])` çağrısını yapar. `stop_reason == "refusal"` ise ya da `anthropic.APIError` gelirse `OracleError` fırlatır.
+    - `.identify(jpeg: bytes) -> Answer`: `client.messages.create(model=cfg.model, max_tokens=1024, output_config={"effort": cfg.effort, "format": {"type": "json_schema", "schema": ANSWER_SCHEMA}}, messages=[görüntü bloğu (base64, image/jpeg) + Türkçe talimat])` çağrısını yapar. Model `claude-opus-` ya da `claude-sonnet-` ile başlıyorsa aynı parametrelerle `client.beta.messages.create(..., betas=["server-side-fallback-2026-07-01"], fallbacks="default")` kullanılır. `stop_reason == "refusal"` ise ya da `anthropic.APIError` gelirse `OracleError` fırlatır.
   - `OracleWorker(identify: Callable[[bytes], Answer], cfg: OracleConfig, counter_path: Path, clock=time.monotonic, today=lambda: date.today().isoformat())`
     - `.submit(job_id: int, jpeg: bytes) -> bool`: Günlük sınır dolmuşsa `False` döner. Kuyruk doluysa en eski iş atılır ve yenisi kabul edilir.
     - `.run_once() -> bool`: Kuyrukta iş varsa ve `min_interval_s` ile hata sonrası bekleme süresi dolmuşsa bir iş işler. Sayacı artırıp diske yazar.
@@ -310,11 +310,15 @@ def test_identifier_handles_refusal():
 def test_identifier_sends_expected_request():
     fc = fake_client(text='{"is_object":false,"ad":"","tur":"","aciklama":"","guven":"dusuk"}')
     a = ClaudeIdentifier(OracleConfig(), client=fc).identify(b"j")
-    kw = fc.last_kwargs; assert a.is_object is False and kw["model"] == "claude-opus-5-5" and kw["fallbacks"] == "default"
+    kw = fc.last_kwargs; assert a.is_object is False and kw["model"] == "claude-haiku-5-5" and "fallbacks" not in kw
     assert kw["output_config"]["effort"] == "low" and kw["messages"][0]["content"][0]["type"] == "image"
+def test_identifier_uses_fallback_for_opus():
+    fc = fake_client(text='{"is_object":true,"ad":"a","tur":"a","aciklama":"","guven":"orta"}')
+    ClaudeIdentifier(OracleConfig(model="claude-opus-5-5"), client=fc).identify(b"j")
+    assert fc.last_kwargs["fallbacks"] == "default" and fc.last_endpoint == "beta"
 ```
 
-`FakeClock`, `worker(...)`, `drain(w)` (iş kalmayana kadar saati ilerletip `run_once` çağırır), `raising(...)` ve `fake_client(...)` (`.beta.messages.create(**kw)` çağrısını kaydedip `stop_reason` ve `content=[text bloğu]` içeren bir nesne döndürür) test dosyasında yazılacak yardımcılardır.
+`FakeClock`, `worker(...)`, `drain(w)` (iş kalmayana kadar saati ilerletip `run_once` çağırır), `raising(...)` ve `fake_client(...)` (`.messages.create(**kw)` ve `.beta.messages.create(**kw)` çağrılarını `last_kwargs` ve `last_endpoint` (`"messages"` / `"beta"`) olarak kaydedip `stop_reason` ve `content=[text bloğu]` içeren bir nesne döndürür) test dosyasında yazılacak yardımcılardır.
 - [ ] **Adım 2:** Testleri çalıştır. Beklenen: FAIL.
 - [ ] **Adım 3:** Kodu yaz. `ClaudeIdentifier`, `anthropic.APIError`'ı yalnızca `anthropic` paketi kuruluysa yakalar (import fonksiyon içinde yapılır). Claude'a giden talimat Türkçe olmalı. Talimat "yalnızca görüntüdeki ana nesneyi adlandır; nesne değilse (duvar dokusu, gölge, boşluk) is_object=false" demeli.
 - [ ] **Adım 4:** Testleri çalıştır. Beklenen: PASS.

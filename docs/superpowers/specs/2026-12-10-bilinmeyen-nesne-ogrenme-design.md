@@ -115,8 +115,8 @@ Ana döngü hiçbir zaman Claude'u beklemez. Soru sorma işi ayrı bir iş parç
 ### 5.6 Claude'a sorma
 
 - Resmi `anthropic` Python SDK'sı kullanılır. Kimlik bilgisi Pi'de `ANTHROPIC_API_KEY` ortam değişkeninden ya da `ant auth login` ile okunur. Koda ya da repoya yazılmaz.
-- **Model:** Varsayılan `claude-opus-5-5`, `output_config.effort="low"`. Model adı ayar dosyasından değiştirilebilir. Daha ucuz `claude-haiku-5-5`'e geçmek kullanıcının kararıdır (bkz. 7).
-- Refusal fallback açık olacak: `betas=["server-side-fallback-2026-07-01"]`, `fallbacks="default"`. `stop_reason == "refusal"` durumu ele alınacak.
+- **Model:** Varsayılan `claude-haiku-5-5` (kullanıcının kararı, maliyet için), `output_config.effort="low"`. Model adı ayar dosyasından değiştirilebilir (örneğin `claude-opus-5-5`).
+- `stop_reason == "refusal"` durumu ele alınacak (nesne "?" kalır). Haiku 5.5'te sunucu tarafı fallback yoktur. Model Opus ya da Sonnet ailesine çevrilirse istek `betas=["server-side-fallback-2026-07-01"]`, `fallbacks="default"` ile gönderilir.
 - **Gönderilen içerik:** Kırpılmış görüntü (en uzun kenarı 512 pikseli geçmeyen JPEG, base64) ve kısa bir Türkçe talimat.
 - **Yapılandırılmış çıktı** (`output_config.format`, JSON şeması):
   - `is_object` (bool)
@@ -176,7 +176,7 @@ tests/           Pi'siz çalışan birim testleri
 
 ## 7. Benim verdiğim kararlar (kullanıcı kontrol etmeli)
 
-- **Claude modeli:** Varsayılan `claude-opus-5-5`, düşük effort. Tahmini maliyet soru başına yaklaşık 1 sent. `claude-haiku-5-5` yaklaşık 20–40 kat daha ucuz ama kolay tanınmayan nesnelerde daha zayıf olabilir. Model ayar dosyasından değiştirilebilir.
+- **Claude modeli (kullanıcı seçti):** `claude-haiku-5-5`, düşük effort. Tahmini maliyet soru başına ~0,03 sent, günlük 200 soru sınırında en fazla ~0,06 $/gün. Zor nesnelerde yetersiz kalırsa ayar dosyasından `claude-opus-5-5`'e geçilebilir (~1 sent/soru). API ücreti Pro aboneliğine dahil değildir, Anthropic Console hesabından ödenir.
 - **Günlük soru sınırı:** 200
 - **Claude'a yalnızca kırpılmış parça gönderilir,** bütün kare gönderilmez. Bu maliyeti düşük tutar, ama bağlam azaldığı için bazı nesnelerin tanınması zorlaşabilir.
 - **"Nesne değil" cevapları da hafızaya yazılır** ve gürültü filtresi olarak kullanılır.
