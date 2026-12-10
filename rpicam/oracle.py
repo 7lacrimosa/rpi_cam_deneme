@@ -174,7 +174,8 @@ class OracleWorker:
             if self._count_today() + len(self._queue) >= self.cfg.daily_limit:
                 return False
             if len(self._queue) >= self.cfg.max_queue:
-                self._queue.popleft()
+                dropped_id, _ = self._queue.popleft()
+                self._results.append((dropped_id, None, "kuyruk dolu"))
             self._queue.append((job_id, jpeg))
             return True
 

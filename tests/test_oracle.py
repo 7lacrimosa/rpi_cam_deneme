@@ -115,7 +115,9 @@ def test_queue_drops_oldest(tmp_path):
     for i in range(6):
         assert w.submit(i, b"x")
     drain(w)
-    assert [j for j, _, _ in w.poll()] == [1, 2, 3, 4, 5]
+    results = w.poll()
+    assert [j for j, a, _ in results if a is not None] == [1, 2, 3, 4, 5]
+    assert [(j, e) for j, a, e in results if a is None] == [(0, "kuyruk dolu")]
 
 
 def test_daily_limit_and_midnight_reset(tmp_path):
