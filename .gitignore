@@ -6,3 +6,8 @@ venv/
 *.png
 *.mp4
 *.h264
+data/
+models/*.onnx
+.superpowers/
+config.toml
+.pytest_cache/

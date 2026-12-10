@@ -1,0 +1,38 @@
+# Ornek ayar dosyasi. Kopyalayip config.toml yapin; yalnizca degistirmek
+# istediginiz satirlarin basindaki # isaretini kaldirin.
+# Calistirma: python3 explore.py --config config.toml
+
+[proposal]
+# work_width = 320          # aday bulucunun calistigi genislik (piksel)
+# min_area_frac = 0.005     # karenin en az %0.5'i
+# max_area_frac = 0.40      # karenin en fazla %40'i
+# max_aspect = 6.0          # en/boy orani siniri
+# canny_low = 50
+# canny_high = 150
+
+[tracker]
+# iou_threshold = 0.3
+# min_hits = 5              # bu kadar kare gorulmeden "kararli" sayilmaz
+# max_missed = 10           # bu kadar kare gorulmezse silinir
+
+[memory]
+# db_path = "data/memory/memory.sqlite"
+# t_same = 0.85             # bu benzerligin ustu: ayni nesne
+# t_type = 0.70             # t_type..t_same arasi: "muhtemelen X?"
+# add_view_below = 0.95     # t_same..bu arasi: yeni gorunum eklenir
+# max_views = 20
+
+[oracle]
+# model = "claude-haiku-5-5"   # ornegin "claude-opus-5-5"
+# effort = "low"
+# max_queue = 5
+# min_interval_s = 2.0
+# daily_limit = 200
+# crop_pad_frac = 0.15
+# max_side_px = 512
+# counter_path = "data/oracle_counter.json"
+
+[camera]
+# main_size = [640, 480]
+# threshold = 0.55
+# embedder_path = "models/embedder.onnx"
