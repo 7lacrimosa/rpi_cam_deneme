@@ -199,3 +199,16 @@ def test_rejected_submit_retries_later(memory):
     clk.t = 5.0
     shown, _ = run(p, 1)
     assert len(o.submitted) == 1 and unknowns(shown)[0].text == "soruluyor…"
+
+
+def test_reappearing_object_not_reasked_while_pending(memory):
+    o = FakeOracle()
+    p = make(memory, o)
+    run(p, 5)
+    run(p, 11, frame=blank())  # takip silinir, cevap henüz yok
+    shown, _ = run(p, 5)
+    assert len(o.submitted) == 1 and unknowns(shown)[0].text == "soruluyor…"
+    o.answer(Answer(True, "termos", "termos", "", "orta"))
+    shown, events = run(p, 1)
+    assert unknowns(shown)[0].text == "termos" and events.count("YENİ ÖĞRENİLDİ: termos (termos)") == 1
+    assert memory.db.execute("SELECT COUNT(*) FROM objects").fetchone()[0] == 1

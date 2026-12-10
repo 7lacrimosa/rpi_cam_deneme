@@ -30,3 +30,13 @@ def test_crop_adds_pad_inside_frame():
 
 def test_crop_outside_returns_none():
     assert crop_with_pad(np.zeros((10, 10, 3), np.uint8), (50, 50, 5, 5), 0.15) is None
+
+
+def test_render_overlay_is_transparent_rgba_with_boxes():
+    from rpicam.camera import render_overlay
+    from rpicam.pipeline import Shown
+    img = render_overlay([Shown((10, 10, 50, 40), "termos", "memory")], (640, 480))
+    assert img.shape == (480, 640, 4) and img.dtype == np.uint8
+    assert img[300, 300, 3] == 0              # kutu dışı tamamen saydam
+    assert img[30, 10, 3] == 255              # sol kenar çizgisi görünür
+    assert tuple(img[30, 10, :3]) == (0, 128, 255)  # memory rengi RGB sırasında

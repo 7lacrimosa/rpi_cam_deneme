@@ -220,3 +220,74 @@ def test_identifier_uses_fallback_for_opus():
     ClaudeIdentifier(OracleConfig(model="claude-opus-5-5"), client=fc).identify(b"j")
     assert fc.last_endpoint == "beta" and fc.last_kwargs["fallbacks"] == "default"
     assert fc.last_kwargs["betas"] == ["server-side-fallback-2026-07-01"]
+
+
+# --- son inceleme düzeltmeleri -------------------------------------------------
+
+def _counter(tmp_path):
+    import json
+    return json.loads((tmp_path / "counter.json").read_text())["count"]
+
+
+def test_not_billed_error_does_not_use_quota(tmp_path):
+    from rpicam.oracle import OracleNotBilled
+    w = worker(tmp_path, identify=raising(OracleNotBilled("ağ yok")))
+    w.submit(1, b"x")
+    w.run_once()
+    assert w.poll()[0][2] == "ağ yok" and _counter(tmp_path) == 0
+
+
+def test_billed_error_uses_quota(tmp_path):
+    w = worker(tmp_path, identify=raising(OracleError("geçersiz cevap")))
+    w.submit(1, b"x")
+    w.run_once()
+    assert _counter(tmp_path) == 1
+
+
+class APIConnectionError(Exception):  # anthropic'teki sınıfla aynı ad
+    pass
+
+
+class InternalServerError(Exception):
+    pass
+
+
+def test_identifier_marks_connection_errors_not_billed():
+    from rpicam.oracle import OracleNotBilled
+    with pytest.raises(OracleNotBilled):
+        ClaudeIdentifier(OracleConfig(), client=FakeClient(exc=APIConnectionError("x"))).identify(b"j")
+
+
+def test_identifier_server_error_is_billed_kind():
+    from rpicam.oracle import OracleNotBilled
+    with pytest.raises(OracleError) as e:
+        ClaudeIdentifier(OracleConfig(), client=FakeClient(exc=InternalServerError("x"))).identify(b"j")
+    assert not isinstance(e.value, OracleNotBilled)
+
+
+def test_counter_write_failure_does_not_lose_job(tmp_path):
+    w = OracleWorker(ok_identify, OracleConfig(), tmp_path, clock=FakeClock())  # klasöre yazılamaz
+    w.submit(1, b"x")
+    assert w.run_once()
+    assert w.poll()[0][0] == 1
+
+
+def test_default_client_has_short_timeout_and_no_sdk_retries(monkeypatch):
+    import sys
+    calls = {}
+    fake = SimpleNamespace(Anthropic=lambda **kw: calls.update(kw) or object())
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    ClaudeIdentifier(OracleConfig())
+    assert calls == {"timeout": 30.0, "max_retries": 0}
+
+
+def test_make_identifier_survives_client_construction_error(monkeypatch):
+    import sys
+    from rpicam.oracle import OracleNotBilled, make_identifier
+
+    def boom(**kw):
+        raise ValueError("bozuk profil")
+    monkeypatch.setitem(sys.modules, "anthropic", SimpleNamespace(Anthropic=boom))
+    identify = make_identifier(OracleConfig())
+    with pytest.raises(OracleNotBilled):
+        identify(b"j")

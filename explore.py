@@ -38,8 +38,8 @@ def main():
     if not cfg.camera.embedder_path.exists():
         sys.exit(f"{cfg.camera.embedder_path} yok. Once calistirin: python3 tools/prepare_embedder.py")
     try:
-        from rpicam.oracle import ClaudeIdentifier, OracleWorker
-        identifier = ClaudeIdentifier(cfg.oracle)
+        from rpicam.oracle import OracleWorker, make_identifier
+        identify = make_identifier(cfg.oracle)
     except ImportError:
         sys.exit("'anthropic' paketi yok. Kurun: pip install -r requirements-pi.txt")
 
@@ -50,7 +50,7 @@ def main():
 
     embedder = Embedder(cfg.camera.embedder_path)
     memory = Memory(cfg.memory)
-    worker = OracleWorker(identifier.identify, cfg.oracle, cfg.oracle.counter_path)
+    worker = OracleWorker(identify, cfg.oracle, cfg.oracle.counter_path)
     camera = ImxCamera(cfg.camera)
     pipeline = Pipeline(cfg, embedder.embed, memory, worker)
 

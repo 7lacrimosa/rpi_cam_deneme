@@ -50,7 +50,7 @@ class Pipeline:
         self.clock = clock
         self.tracker = Tracker(cfg.tracker)
         self._states: dict[int, _State] = {}
-        self._jobs: dict[int, tuple[int, np.ndarray, bytes]] = {}
+        self._jobs: dict[int, tuple[set[int], np.ndarray, bytes]] = {}
         self._next_job = 1
 
     def process(self, frame_bgr: np.ndarray, coco: list[Detection]) -> tuple[list[Shown], list[str]]:
@@ -100,14 +100,25 @@ class Pipeline:
         st = _State("retry", "?", vec, jpeg)
         if kind == "type" and m.is_object:
             st.guess = f"muhtemelen {m.category}?"
-        self._ask(t.id, st)
+        if not self._attach_to_pending(t.id, st):
+            self._ask(t.id, st)
         return st
+
+    def _attach_to_pending(self, track_id: int, st: _State) -> bool:
+        """Aynı nesne için cevap beklenen bir soru varsa yeniden sorma, o soruya bağlan."""
+        for track_ids, vec, _ in self._jobs.values():
+            if float(np.dot(vec, st.vec)) >= self.cfg.memory.t_same:
+                track_ids.add(track_id)
+                st.status = "asking"
+                st.text = f"{st.guess} {ASKING}" if st.guess else ASKING
+                return True
+        return False
 
     def _ask(self, track_id: int, st: _State) -> None:
         job = self._next_job
         self._next_job += 1
         if self.oracle.submit(job, st.jpeg):
-            self._jobs[job] = (track_id, st.vec, st.jpeg)
+            self._jobs[job] = ({track_id}, st.vec, st.jpeg)
             st.status = "asking"
             st.text = f"{st.guess} {ASKING}" if st.guess else ASKING
         else:
@@ -119,16 +130,16 @@ class Pipeline:
             info = self._jobs.pop(job, None)
             if info is None:
                 continue
-            track_id, vec, jpeg = info
-            st = self._states.get(track_id)
+            track_ids, vec, jpeg = info
+            states = [self._states[tid] for tid in track_ids if tid in self._states]
             if ans is not None:
                 self.memory.add_object(ans.ad, ans.tur, ans.is_object, ans.aciklama, vec, jpeg)
                 events.append(f"YENİ ÖĞRENİLDİ: {ans.ad} ({ans.tur})" if ans.is_object else "NESNE DEĞİL")
-                if st is not None:
+                for st in states:
                     st.status, st.text = ("known", ans.ad) if ans.is_object else ("hidden", "")
             else:
                 events.append(f"HATA: {err}")
-                if st is not None:
+                for st in states:
                     st.errors += 1
                     st.status, st.text = "retry", "?"
                     st.retry_at = self.clock() + min(5.0 * 2 ** (st.errors - 1), 300.0)

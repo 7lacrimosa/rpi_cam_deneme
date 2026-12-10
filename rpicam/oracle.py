@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import threading
 import time
 from collections import deque
@@ -49,6 +50,15 @@ class OracleError(Exception):
     pass
 
 
+class OracleNotBilled(OracleError):
+    """İstek sunucuya ulaşmadan başarısız oldu (ağ, kimlik): günlük kotadan düşülmez."""
+
+
+# anthropic SDK hata sınıfları; ad ile eşlenir ki SDK yalnızca gerektiğinde import edilsin.
+# APITimeoutError bilerek yok: sunucu isteği işlemiş olabilir.
+NOT_BILLED_ERRORS = {"APIConnectionError", "AuthenticationError", "PermissionDeniedError"}
+
+
 @dataclass
 class Answer:
     is_object: bool
@@ -85,7 +95,8 @@ class ClaudeIdentifier:
         if client is None:
             import anthropic
 
-            client = anthropic.Anthropic()
+            # Kısa zaman aşımı, SDK yeniden denemesi yok: işçinin kendi bekleme mantığı var.
+            client = anthropic.Anthropic(timeout=30.0, max_retries=0)
         self.cfg = cfg
         self.client = client
 
@@ -115,13 +126,28 @@ class ClaudeIdentifier:
             else:
                 resp = self.client.messages.create(**kw)
         except Exception as e:  # ağ, kimlik, kota... hepsi "?" olarak kalır ve yeniden denenir
-            raise OracleError(f"{type(e).__name__}: {e}") from e
+            kind = OracleNotBilled if type(e).__name__ in NOT_BILLED_ERRORS else OracleError
+            raise kind(f"{type(e).__name__}: {e}") from e
         if resp.stop_reason == "refusal":
             raise OracleError("istek reddedildi")
         text = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), None)
         if text is None:
             raise OracleError(f"metin cevabı yok (stop_reason={resp.stop_reason})")
         return parse_answer(text)
+
+
+def make_identifier(cfg: OracleConfig) -> Callable[[bytes], Answer]:
+    """İstemci kurulamazsa (bozuk profil vb.) uygulama çökmesin: her soru "?" olarak kalır."""
+    try:
+        return ClaudeIdentifier(cfg).identify
+    except ImportError:
+        raise
+    except Exception as e:
+        message = f"Claude istemcisi kurulamadı: {type(e).__name__}: {e}"
+
+        def unavailable(_jpeg: bytes) -> Answer:
+            raise OracleNotBilled(message)
+        return unavailable
 
 
 Result = tuple[int, Answer | None, str | None]
@@ -160,8 +186,13 @@ class OracleWorker:
         return self._count
 
     def _save_counter(self) -> None:
-        self.counter_path.parent.mkdir(parents=True, exist_ok=True)
-        self.counter_path.write_text(json.dumps({"date": self._date, "count": self._count}), encoding="utf-8")
+        try:
+            self.counter_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.counter_path.with_name(self.counter_path.name + ".tmp")
+            tmp.write_text(json.dumps({"date": self._date, "count": self._count}), encoding="utf-8")
+            os.replace(tmp, self.counter_path)
+        except OSError as e:  # dolu ya da salt okunur SD kart işçiyi durdurmamalı
+            print(f"UYARI: soru sayacı yazılamadı: {e}", flush=True)
 
     # --- genel arayüz ---
     @property
@@ -193,6 +224,10 @@ class OracleWorker:
         except Exception as e:
             result = (job_id, None, str(e))
             failed = True
+            if isinstance(e, OracleNotBilled):
+                with self._lock:
+                    self._count = max(self._count - 1, 0)
+                    self._save_counter()
         with self._lock:
             now = self.clock()
             if failed:
@@ -217,7 +252,12 @@ class OracleWorker:
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            if not self.run_once():
+            try:
+                busy = self.run_once()
+            except Exception as e:  # işçi iş parçacığı asla sessizce ölmemeli
+                print(f"UYARI: soru işçisinde hata: {type(e).__name__}: {e}", flush=True)
+                busy = False
+            if not busy:
                 self._stop.wait(0.1)
 
     def stop(self) -> None:

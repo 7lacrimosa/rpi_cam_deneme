@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 
 import cv2
@@ -12,6 +11,26 @@ from .config import CameraConfig
 from .geometry import Detection
 
 COLORS = {"coco": (0, 200, 0), "memory": (255, 128, 0), "pending": (0, 165, 255)}  # BGR
+
+
+def render_overlay(shown: list, size: tuple[int, int]) -> np.ndarray:
+    """Kutuları saydam bir RGBA katmana çizer.
+
+    Kutular analiz edilen kareye ÇİZİLMEZ: aksi halde aday bulucu kendi çizdiği
+    kutuları nesne sanar. Bu katman yalnızca önizlemede kare üstüne bindirilir.
+    """
+    w, h = size
+    img = np.zeros((h, w, 4), np.uint8)
+    for s in shown:
+        x, y, bw, bh = s.box
+        b, g, r = COLORS.get(s.kind, (255, 255, 255))
+        color = (r, g, b, 255)
+        cv2.rectangle(img, (x, y), (x + bw, y + bh), color, 2)
+        (tw, th), base = cv2.getTextSize(s.text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        ty = max(y - 5, th + 5)
+        cv2.rectangle(img, (x, ty - th - 4), (x + tw + 4, ty + base), color, cv2.FILLED)
+        cv2.putText(img, s.text, (x + 2, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0, 255), 1)
+    return img
 
 
 class ImxCamera:
@@ -41,16 +60,14 @@ class ImxCamera:
             buffer_count=12,
         )
         self._last: list[Detection] = []
-        self._overlay: list = []
-        self._lock = threading.Lock()
+        self._preview = False
 
     def start(self, show_preview: bool) -> None:
         self.imx500.show_network_fw_progress_bar()
         self.picam2.start(self.config, show_preview=show_preview)
         if self.intr.preserve_aspect_ratio:
             self.imx500.set_auto_aspect_ratio()
-        if show_preview:
-            self.picam2.pre_callback = self._draw
+        self._preview = show_preview
 
     def _label(self, cls: int) -> str:
         return self.labels[cls] if 0 <= cls < len(self.labels) else str(cls)
@@ -85,23 +102,8 @@ class ImxCamera:
         return frame, self._parse(metadata)
 
     def set_overlay(self, shown: list) -> None:
-        with self._lock:
-            self._overlay = list(shown)
-
-    def _draw(self, request, stream: str = "main") -> None:
-        from picamera2 import MappedArray
-
-        with self._lock:
-            overlay = list(self._overlay)
-        with MappedArray(request, stream) as m:
-            for s in overlay:
-                x, y, w, h = s.box
-                color = COLORS.get(s.kind, (255, 255, 255))
-                cv2.rectangle(m.array, (x, y), (x + w, y + h), color, 2)
-                (tw, th), base = cv2.getTextSize(s.text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-                ty = max(y - 5, th + 5)
-                cv2.rectangle(m.array, (x, ty - th - 4), (x + tw + 4, ty + base), color, cv2.FILLED)
-                cv2.putText(m.array, s.text, (x + 2, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)
+        if self._preview:
+            self.picam2.set_overlay(render_overlay(shown, tuple(self.cfg.main_size)))
 
     def stop(self) -> None:
         self.picam2.stop()
