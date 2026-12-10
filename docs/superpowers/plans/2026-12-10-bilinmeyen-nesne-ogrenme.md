@@ -46,7 +46,7 @@
 
 ---
 
-### Görev 1: Proje iskeleti ve ayarlar
+### Task 1 (Görev 1): Proje iskeleti ve ayarlar
 
 **Dosyalar:**
 - Oluştur: `rpicam/__init__.py`, `rpicam/config.py`, `config.example.toml`, `requirements-dev.txt`, `tests/conftest.py`, `tests/test_config.py`
@@ -83,7 +83,7 @@ def test_toml_overrides_one_field(tmp_path):
 - [ ] **Adım 5:** `pytest -v` çalıştır. Beklenen: PASS.
 - [ ] **Adım 6:** Commit: `feat: add config and test scaffolding`
 
-### Görev 2: Kutu yardımcıları ve takipçi
+### Task 2 (Görev 2): Kutu yardımcıları ve takipçi
 
 **Dosyalar:**
 - Oluştur: `rpicam/geometry.py`, `rpicam/tracker.py`, `tests/test_geometry.py`, `tests/test_tracker.py`
@@ -137,7 +137,7 @@ def test_removed_after_max_missed():
 - [ ] **Adım 4:** Testleri çalıştır. Beklenen: PASS.
 - [ ] **Adım 5:** Commit: `feat: add geometry helpers and IoU tracker`
 
-### Görev 3: Bilinmeyen aday bulucu (A)
+### Task 3 (Görev 3): Bilinmeyen aday bulucu (A)
 
 **Dosyalar:**
 - Oluştur: `rpicam/proposals.py`, `tests/test_proposals.py`
@@ -181,7 +181,7 @@ def test_filter_known_drops_overlap_and_contained():
 - [ ] **Adım 4:** Testleri çalıştır. Beklenen: PASS.
 - [ ] **Adım 5:** Commit: `feat: add CPU unknown-object proposal finder`
 
-### Görev 4: Hafıza (SQLite)
+### Task 4 (Görev 4): Hafıza (SQLite)
 
 **Dosyalar:**
 - Oluştur: `rpicam/memory.py`, `tests/test_memory.py`
@@ -224,7 +224,7 @@ def test_persists_across_reopen(tmp_path):
 - [ ] **Adım 4:** Testleri çalıştır. Beklenen: PASS.
 - [ ] **Adım 5:** Commit: `feat: add persistent object memory`
 
-### Görev 5: Parmak izi çıkarıcı (ONNX)
+### Task 5 (Görev 5): Parmak izi çıkarıcı (ONNX)
 
 **Dosyalar:**
 - Oluştur: `rpicam/embedder.py`, `tools/prepare_embedder.py`, `tests/test_embedder.py`
@@ -260,7 +260,7 @@ def test_embed_is_unit_and_stable():
 - [ ] **Adım 4:** `pytest tests/test_embedder.py -v` çalıştır. Beklenen: ilk test PASS, ikincisi SKIP (Pi'de PASS).
 - [ ] **Adım 5:** Commit: `feat: add ONNX embedder and model prep script`
 
-### Görev 6: Claude'a sorma (oracle)
+### Task 6 (Görev 6): Claude'a sorma (oracle)
 
 **Dosyalar:**
 - Oluştur: `rpicam/oracle.py`, `tests/test_oracle.py`, `requirements-pi.txt` (`anthropic`, `onnxruntime`, `onnx`)
@@ -324,7 +324,7 @@ def test_identifier_uses_fallback_for_opus():
 - [ ] **Adım 4:** Testleri çalıştır. Beklenen: PASS.
 - [ ] **Adım 5:** Commit: `feat: add Claude identifier and rate-limited worker`
 
-### Görev 7: Karar mantığı (Pipeline)
+### Task 7 (Görev 7): Karar mantığı (Pipeline)
 
 **Dosyalar:**
 - Oluştur: `rpicam/pipeline.py`, `tests/test_pipeline.py`
@@ -373,7 +373,7 @@ Her testin gövdesi yorumdaki girdi ve beklentiye göre yazılır. Beklenen değ
 - [ ] **Adım 4:** `pytest -v` ile tüm testleri çalıştır. Beklenen: PASS (embedder testi SKIP).
 - [ ] **Adım 5:** Commit: `feat: add detection/learning pipeline`
 
-### Görev 8: Kamera, ana uygulama ve belgeler
+### Task 8 (Görev 8): Kamera, ana uygulama ve belgeler
 
 **Dosyalar:**
 - Oluştur: `rpicam/camera.py`, `explore.py`
