@@ -9,6 +9,10 @@ AI Camera'da sinir ağı modeli kameranın kendi içinde çalışır. Pi'ye gör
 | Dosya | Açıklama |
 |---|---|
 | `detect.py` | Hazır MobileNet SSD modeliyle nesne tespiti. Kutuları önizlemeye çizer ya da sonuçları terminale yazar. |
+| `explore.py` | Tanıdığı ve tanımadığı tüm nesneleri kutular; tanımadıklarını Claude'a sorup öğrenir (aşağıya bakın). |
+| `rpicam/` | `explore.py`'nin parçaları: kamera, aday bulucu, takipçi, parmak izi, hafıza, Claude istemcisi. |
+| `config.example.toml` | Tüm ayarlar ve varsayılan değerleri. |
+| `tools/prepare_embedder.py` | Parmak izi modelini indirip hazırlar (bir kez). |
 | `assets/coco_labels.txt` | COCO sınıf etiketleri (`-` satırları modelde kullanılmayan sınıf numaraları; sıra önemli, silmeyin). |
 
 ## Pi'de kurulum
@@ -96,3 +100,67 @@ ls /usr/share/imx500-models/
 - **`IMX500: Requested camera dev-node not found`**: Kamera algılanmamış. Şerit kablonun yönünü kontrol edin, `rpicam-hello --list-cameras` ile bakın, `imx500-all` kurulduktan sonra yeniden başlattığınızdan emin olun.
 - **Önizleme penceresi açılmıyor (SSH)**: `--headless` kullanın ya da VNC üzerinden çalıştırın.
 - **`No module named cv2`**: `sudo apt install python3-opencv`
+
+## Bilinmeyen nesneleri öğrenme (`explore.py`)
+
+Cihaz etrafındaki her nesneyi kutu içinde gösterir:
+
+| Kutu rengi | Anlamı |
+|---|---|
+| Yeşil | Kameradaki model tanıdı (COCO etiketi, İngilizce) |
+| Mavi | Hafızadan tanındı (daha önce Claude'a sorulmuş) |
+| Turuncu | Bilinmeyen nesne: `soruluyor…`, `muhtemelen X? soruluyor…` ya da `?` (soru bekliyor / hata) |
+
+Tanınmayan bir nesne birkaç kare boyunca kararlı göründüğünde cihaz önce kendi hafızasına bakar. Bulamazsa nesnenin kırpılmış görüntüsünü arka planda Claude'a sorar, cevabı hafızaya yazar ve bir daha sormaz. Claude "bu bir nesne değil" derse (gölge, duvar dokusu vb.) o da hatırlanır ve bir daha gösterilmez.
+
+Tasarım: [docs/superpowers/specs/2026-12-10-bilinmeyen-nesne-ogrenme-design.md](docs/superpowers/specs/2026-12-10-bilinmeyen-nesne-ogrenme-design.md)
+
+### Kurulum (Pi'de, bir kez)
+
+Yukarıdaki temel kurulum yapılmış olmalı (`detect.py` çalışıyor olmalı). Ardından repo klasöründe:
+
+```bash
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements-pi.txt
+.venv/bin/python tools/prepare_embedder.py
+```
+
+`--system-site-packages` sayesinde apt'tan gelen `picamera2` ve OpenCV sanal ortamda da kullanılabilir.
+
+### Claude erişimi
+
+Claude'a soru sormak bir Anthropic API hesabı gerektirir. **Ücreti Claude Pro aboneliğine dahil değildir**; Anthropic Console hesabından kullandıkça ödenir. Pi'de:
+
+```bash
+ant auth login   # ya da ANTHROPIC_API_KEY ortam değişkenini ayarlayın
+```
+
+Varsayılan model `claude-haiku-5-5`: soru başına yaklaşık 0,03 sent. Günde en fazla 200 soru sorulur (`config.toml` içinde `oracle.daily_limit`). Hafıza doldukça soru sayısı düşer, çünkü öğrenilen nesneler bir daha sorulmaz. İnternet ya da kimlik bilgisi yoksa uygulama çalışmaya devam eder; bilinmeyen nesneler `?` olarak kalır ve artan aralıklarla yeniden denenir.
+
+### Çalıştırma
+
+```bash
+.venv/bin/python explore.py              # önizleme penceresiyle
+.venv/bin/python explore.py --headless   # SSH: olaylar terminale yazılır
+```
+
+Headless modda şu satırları görürsünüz:
+
+```
+[14:02:11]  9.8 kare/sn | 2 nesne: cup, soruluyor…
+[14:02:13] YENİ ÖĞRENİLDİ: kırmızı termos (termos)
+[14:05:40] HAFIZADAN: kırmızı termos
+```
+
+Ayarları değiştirmek için `cp config.example.toml config.toml` yapıp istediğiniz satırları açın. Model değiştirmek için: `--model claude-opus-5-5` (daha iyi isimler, soru başına ~1 sent).
+
+Hafıza `data/memory/` klasöründe durur (veritabanı + küçük resimler). Sıfırlamak için uygulama kapalıyken bu klasörü silin.
+
+### Testler
+
+Kamera gerektirmeyen birim testleri herhangi bir bilgisayarda çalışır:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
